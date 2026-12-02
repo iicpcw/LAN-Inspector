@@ -29,14 +29,16 @@ def ip_json(*args):
     return json.loads(subprocess.check_output(['ip','-j','-4',*args],timeout=5))
 
 def adapters():
+    from pathlib import Path
+    from network_tools import adapter_rank
     routes=ip_json('route','show','default')
     result=[]
     for link in ip_json('addr','show','up'):
         for addr in link.get('addr_info',[]):
             if addr.get('scope')!='global':continue
             net=ipaddress.ip_interface(addr['local']+'/'+str(addr['prefixlen']))
-            result.append(dict(ip=str(net.ip),name=link['ifname'],network=str(net.network),mask=str(net.netmask),interface_index=link['ifindex'],mac=link.get('address',''),gateways=[r['gateway'] for r in routes if r.get('dev')==link['ifname'] and r.get('gateway')]))
-    return sorted(result,key=lambda row:not row['gateways'])
+            result.append(dict(ip=str(net.ip),name=link['ifname'],hardware=(Path('/sys/class/net')/link['ifname']/'device').exists(),network=str(net.network),mask=str(net.netmask),interface_index=link['ifindex'],mac=link.get('address',''),gateways=[r['gateway'] for r in routes if r.get('dev')==link['ifname'] and r.get('gateway')]))
+    return sorted(result,key=adapter_rank)
 
 def neighbors():
     try:
@@ -48,7 +50,7 @@ data['usr/share/lan-inspector/linux_native.py']=native.encode()
 data['usr/share/lan-inspector/start.py']=b'import tkinter as tk\nfrom dashboard import Dashboard\nfrom lan_inspector import inspect\nroot=tk.Tk()\napp=Dashboard(root,inspect)\nroot.mainloop()\n'
 data['usr/bin/lan-inspector']=b'#!/bin/sh\nexec /usr/bin/python3 /usr/share/lan-inspector/start.py "$@"\n'
 data['usr/share/applications/lan-inspector.desktop']='[Desktop Entry]\nType=Application\nName=LAN Inspector\nName[zh_CN]=内网巡检台\nExec=lan-inspector\nTerminal=false\nCategories=Network;\n'.encode()
-control=b'Package: lan-inspector\nVersion: 2.4-2\nArchitecture: all\nMaintainer: LAN Inspector <maintainer@localhost>\nDepends: python3 (>= 3.8), python3-tk, iproute2, iputils-ping, iputils-arping, iptables, pkexec\nSection: net\nPriority: optional\nDescription: Offline LAN inventory and interactive desktop topology\n'
+control=b'Package: lan-inspector\nVersion: 2.4-3\nArchitecture: all\nMaintainer: LAN Inspector <maintainer@localhost>\nDepends: python3 (>= 3.8), python3-tk, iproute2, iputils-ping, iputils-arping, iptables, pkexec\nSection: net\nPriority: optional\nDescription: Offline LAN inventory and interactive desktop topology\n'
 exec(Path('work/full_linux24.py').read_text(encoding='utf-8-sig'))
 def tar(files):
  buf=io.BytesIO()
@@ -56,7 +58,7 @@ def tar(files):
   for k,v in files.items():
    entry=tarfile.TarInfo('./'+k);entry.size=len(v);entry.mode=0o755 if (k.startswith('usr/bin/') or k in ('postinst','prerm')) else 0o644;t.addfile(entry,io.BytesIO(v))
  return buf.getvalue()
-out=Path('outputs/lan-inspector_2.4-2_all.deb')
+out=Path('outputs/lan-inspector_2.4-3_all.deb')
 with out.open('wb') as f:
  f.write(b'!<arch>\n')
  for name,v in [('debian-binary',b'2.0\n'),('control.tar.gz',tar(metadata)),('data.tar.gz',tar(data))]:

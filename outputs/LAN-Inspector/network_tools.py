@@ -1,4 +1,4 @@
-﻿"""Windows adapter discovery and bounded ICMP latency sampling."""
+"""Windows adapter discovery and bounded ICMP latency sampling."""
 import ipaddress
 import json
 import locale
@@ -16,6 +16,8 @@ def local_networks():
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
 $ErrorActionPreference='Stop'
 $out=@()
+$hardware=@{}
+try { Get-NetAdapter -ErrorAction Stop | ForEach-Object { $hardware[[int]$_.ifIndex]=$_.HardwareInterface } } catch {}
 foreach($nic in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
     if($nic.OperationalStatus -ne 'Up') { continue }
     $p=$nic.GetIPProperties()
@@ -24,6 +26,8 @@ foreach($nic in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfac
             $out += [pscustomobject]@{
                 ip=$u.Address.ToString()
                 mask=$u.IPv4Mask.ToString()
+                hardware=$hardware[[int]$p.GetIPv4Properties().Index]
+                description=$nic.Description
                 name=$nic.Name
                 mac=$nic.GetPhysicalAddress().ToString()
                 interface_index=$p.GetIPv4Properties().Index
@@ -43,7 +47,7 @@ ConvertTo-Json -InputObject @($out) -Depth 4 -Compress
         net=ipaddress.ip_network(item['ip']+'/'+item['mask'],strict=False)
         if not ipaddress.ip_address(item['ip']).is_link_local:
             result.append(dict(item,network=str(net)))
-    result.sort(key=lambda r:not bool(r.get('gateways')))
+    result.sort(key=adapter_rank)
     return result
 
 
@@ -80,3 +84,10 @@ def latency(ip, stop=None, count=4):
                 minimum=min(received) if received else None,maximum=max(received) if received else None,
                 average=round(sum(received)/len(received),2) if received else None,samples=samples,errors=errors,
                 note='ICMP 往返时延；<1ms 按 0.5ms 统计；无响应可能为 ICMP 被过滤，不能据此认定离线')
+
+def adapter_rank(row):
+    hardware = row.get('hardware')
+    description = row['name'] + ' ' + row.get('description','')
+    virtual = re.search(r'virtual|vmware|hyper-v|vpn|wireguard|wintun|tap-windows|loopback|虚拟', description,re.I)
+    rank = 0 if hardware is True else 2 if hardware is False or virtual else 1
+    return rank, not bool(row.get('gateways'))

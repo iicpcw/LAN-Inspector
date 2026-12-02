@@ -1,4 +1,4 @@
-﻿"""Persistent inventory model: observations never overwrite user annotations."""
+"""Persistent inventory model: observations never overwrite user annotations."""
 import datetime
 import ipaddress
 import json
@@ -23,12 +23,12 @@ class Inventory:
         count = set()
         for token in text.replace(',', ' ').split():
             net = ipaddress.ip_network(token, strict=False)
-            if net.version != 4 or net.num_addresses > 1024:
-                raise ValueError('请输入完整 IPv4/CIDR，单个网段最多 1024 个地址')
+            if net.version != 4 or net.num_addresses > 65536:
+                raise ValueError('请输入完整 IPv4/CIDR，单个网段最多 65536 个地址')
             nets.append(str(net))
             count.update(str(ip) for ip in ([net.network_address] if net.prefixlen == 32 else net.hosts()))
-        if not nets or len(count) > 1024:
-            raise ValueError('每轮最多检测 1024 个地址，请分批添加网段')
+        if not nets or len(count) > 65536:
+            raise ValueError('每轮最多检测 65536 个地址，请分批添加网段')
         for net in nets:
             if net not in self.networks:self.networks.append(net)
         self.dirty = True
@@ -116,7 +116,7 @@ class Inventory:
         nets=[str(ipaddress.ip_network(n,strict=False)) for n in data['networks']]
         if any(ipaddress.ip_network(n).version!=4 for n in nets):raise ValueError('仅支持 IPv4')
         model.networks=list(dict.fromkeys(nets))
-        if len(data['assets'])>10000:raise ValueError('资产文件超过 10000 台上限')
+        if len(data['assets'])>100000:raise ValueError('资产文件超过 100000 台上限')
         for raw in data['assets']:
             asset=model.add(raw['ip'], raw.get('name',''), raw.get('category',''), raw.get('mac',''),raw.get('note',''),raw.get('manual_state','自动'),raw['network'])
             if raw.get('id'):
@@ -142,6 +142,6 @@ class Inventory:
             for key in ('last_seen','last_check'):asset[key]=str(raw.get(key,''))
             for key in ('x','y'):
                 value=raw.get(key)
-                if isinstance(value,(float,int)) and abs(value)<1000000:asset[key]=value
+                if isinstance(value,(float,int)) and abs(value)<10000000:asset[key]=value
         model.dirty=False
         return model

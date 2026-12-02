@@ -1,4 +1,4 @@
-﻿"""Separate hardware-role and OS evidence; HTTP body prose is not an OS fingerprint."""
+"""Separate hardware-role and OS evidence; HTTP body prose is not an OS fingerprint."""
 import html
 import re
 from enterprise_fingerprints import match_enterprise
@@ -36,7 +36,7 @@ def analyze(opened,banners):
         ('NAS 设备',r'synology.*diskstation|diskstation manager|qnap.*(?:nas|turbo)|truenas'),
         ('打印设备/打印服务',r'laserjet|officejet|jetdirect|epson.*printer|brother.*printer'),
     ]
-    os_rules=[('Windows',r'microsoft-iis|microsoft-httpapi|openssh_for_windows'),('Linux',r'ubuntu|debian|centos|rocky linux|almalinux|fedora|\blinux\b'),('macOS',r'\bdarwin\b|\bmacos\b')]
+    os_rules=[('Windows',r'microsoft-iis|microsoft-httpapi|openssh_for_windows'),('Linux',r'ubuntu|debian|centos|rocky linux|almalinux|fedora|\b(?:opensuse|alpine linux|arch linux|raspbian|linux)\b'),('FreeBSD',r'\bfreebsd\b'),('OpenBSD',r'\bopenbsd\b'),('macOS',r'\bdarwin\b|\bmacos\b')]
     for fact in facts:
         text=fact['text'];low=text.lower()
         if fact['source']=='HTTP title' and re.search(r'下载|教程|文档|support|manual|guide|download|documentation|tutorial|\bdocs?\b',low):continue

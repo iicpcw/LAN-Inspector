@@ -1,4 +1,4 @@
-﻿import sys,json,tempfile,threading,time,unittest
+import sys,json,tempfile,threading,time,unittest
 from pathlib import Path
 from unittest.mock import patch,MagicMock
 sys.path.insert(0,'outputs/LAN-Inspector')
@@ -10,7 +10,7 @@ import lan_inspector as scanner
 class ModelTests(unittest.TestCase):
     def test_multiple_subnets_and_limit(self):
         m=Inventory();self.assertEqual(len(m.add_networks('192.168.192.0/24 192.168.4.0/24')),508)
-        for value in ['192.0/24','4.0/24','192.168.0.0/16']:
+        for value in ['192.0/24','4.0/24','192.168.0.0/15']:
             with self.assertRaises(ValueError):m.add_networks(value)
     def test_user_edits_preserved(self):
         m=Inventory();m.add_networks('192.168.4.0/24')

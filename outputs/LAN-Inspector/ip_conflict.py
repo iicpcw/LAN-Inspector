@@ -1,11 +1,14 @@
-﻿"""Source-interface scoped MAC observations, not proof of simultaneous ownership."""
+"""Source-interface scoped MAC observations, not proof of simultaneous ownership."""
 import datetime
 import re
 import time
 
 
 def normalize_mac(value):
-    clean=re.sub('[:-]','',str(value)).upper()
+    value=str(value).strip()
+    if re.fullmatch(r'[0-9a-fA-F]{4}(?:[.-][0-9a-fA-F]{4}){2}',value):
+        value=value.replace('.','').replace('-','')
+    clean=re.sub('[:-]','',value).upper()
     if not re.fullmatch('[0-9A-F]{12}',clean) or clean=='000000000000' or int(clean[:2],16)&1:return ''
     return ':'.join(clean[i:i+2] for i in range(0,12,2))
 

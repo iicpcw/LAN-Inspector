@@ -1,3 +1,4 @@
+from scan_batches import scan_batches, adapter_target
 """Editable, persistent multi-subnet logical topology dashboard."""
 import concurrent.futures as cf
 import ipaddress
@@ -133,7 +134,7 @@ class Dashboard:
     def choose_adapter(self,event=None):
         index=self.adapter_combo.current()
         if 0<=index<len(self.adapters):
-            self.target.set(self.adapters[index]['network'])
+            self.target.set(adapter_target(self.adapters[index]))
             self.status.set('已选择网卡 '+self.adapters[index]['name']+'；点击“扫描 / 刷新”检测该网段。当前轮扫描的范围不会中途改变。')
 
     def accept_adapters(self,adapters):
@@ -141,7 +142,7 @@ class Dashboard:
         self.adapters=adapters;self.local_ips={r['ip'] for r in adapters}
         self.adapter_combo.configure(values=[r['name']+' | '+r['ip']+' | '+r['network']+' | 网关 '+(','.join(r.get('gateways',[])) or '未配置') for r in adapters])
         current=next((i for i,r in enumerate(adapters) if r['network'] in self.target.get().replace(',',' ').split()),None)
-        if adapters:self.adapter_combo.current(current if current is not None else 0)
+        if adapters:self.adapter_combo.current(current if current is not None and adapters[current].get('hardware') is not False else 0)
         else:self.adapter_choice.set('未识别到活动 IPv4 网卡，可手动填写目标网段')
         for a in self.model.assets.values():a['gateway_current']=False
         for row in adapters:
@@ -152,10 +153,10 @@ class Dashboard:
             for gateway in row.get('gateways',[]):
                 try:self.model.record_gateway(gateway,dict(adapter=row['name'],local_ip=row['ip'],source='本机网卡配置，不代表已探测在线'),row['network'])
                 except ValueError:continue
-        if not self.target.get() and adapters:self.target.set(adapters[0]['network'])
+        if not self.target.get() and adapters:self.target.set(adapter_target(adapters[0]))
         self.draw();self.save(quiet=True)
-        if self.target.get() and self.auto_scan:self.scan()
-        elif self.target.get():self.status.set('网卡识别完成，已暂停自动扫描，可进行 ARP 缓存操作。')
+        if self.target.get() and self.auto_scan and all(ipaddress.IPv4Network(n).num_addresses<=1024 for n in self.parse_scope(self.target.get()) or []):self.scan()
+        elif self.target.get():self.status.set('网卡识别完成。请核对目标范围，点击扫描；超大网段默认选取本机所在 /16。')
         else:self.status.set('未识别到活动 IPv4 网卡，请填写完整目标网段，例如 192.168.4.0/24。')
 
     def scan(self):
@@ -186,9 +187,7 @@ class Dashboard:
             try:
                 context.refresh();collected=[]
                 with cf.ThreadPoolExecutor(max_workers=32) as pool:
-                    jobs={pool.submit(probe,ip):ip for ip in addresses}
-                    for future in cf.as_completed(jobs):
-                        row=future.result()
+                    for row in scan_batches(pool, probe, addresses, self.stop):
                         if row:
                             collected.append(row)
                             self.events.put(('row',row))

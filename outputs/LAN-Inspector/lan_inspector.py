@@ -1,4 +1,5 @@
-﻿import concurrent.futures as cf
+from scan_batches import scan_batches
+import concurrent.futures as cf
 import csv, ctypes, ipaddress, json, platform, queue, re, socket, subprocess, threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -17,11 +18,11 @@ def targets(text):
     items = set()
     for token in text.replace(',', ' ').split():
         net = ipaddress.ip_network(token, strict=False)
-        if net.version != 4 or net.num_addresses > 1024:
-            raise ValueError('仅支持 IPv4，单次最多 1024 个地址')
+        if net.version != 4 or net.num_addresses > 65536:
+            raise ValueError('仅支持 IPv4，单次最多 65536 个地址')
         items.update([str(net.network_address)] if net.prefixlen == 32 else (str(ip) for ip in net.hosts()))
-    if not items or len(items) > 1024:
-        raise ValueError('请输入 IP 或 CIDR，单次最多 1024 个地址')
+    if not items or len(items) > 65536:
+        raise ValueError('请输入 IP 或 CIDR，单次最多 65536 个地址')
     return sorted(items, key=ipaddress.ip_address)
 
 
@@ -199,9 +200,7 @@ class App:
                         nb=bool(set(map(int,row['ports'].split(','))) & {139,445}) if row['ports'] else False
                         return context.enrich(row,self.stop,netbios=nb or 'Windows' in row.get('os_family',''))
                 with cf.ThreadPoolExecutor(max_workers=workers) as pool:
-                    jobs = [pool.submit(probe, ip) for ip in addresses]
-                    for job in cf.as_completed(jobs):
-                        row = job.result()
+                    for row in scan_batches(pool, probe, addresses, self.stop):
                         if row:
                             collected.append(row)
                             self.events.put(('row', row))

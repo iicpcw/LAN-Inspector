@@ -1,0 +1,25 @@
+name: Publish release1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify packages and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          win=outputs/LAN-Inspector-release1.0-Windows-x64.zip
+          deb=outputs/lan-inspector_2.4-3_all.deb
+          unzip -tq "$win"
+          dpkg-deb --info "$deb"
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/lan-test"
+          python3 -m compileall -q "$RUNNER_TEMP/lan-test/usr/share/lan-inspector"
+          gh release create release1.0 "$win" "$deb" --target "$GITHUB_SHA" --title release1.0 --notes "Windows x64 与 Debian 安装包。扫描范围扩展至 /16，优先选择物理网卡，改进 MAC 格式和系统标识识别。"
