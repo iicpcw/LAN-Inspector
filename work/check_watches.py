@@ -1,0 +1,12 @@
+import sys
+sys.path.insert(0,'outputs/LAN-Inspector')
+from inventory import Inventory
+m=Inventory()
+a=m.add('192.0.2.1');a['watch_failure']=True
+b=m.add('192.0.2.2');b['watch_failure']=True
+r={a['id']:'未确认',b['id']:'仅缓存记录'}
+assert len(m.check_watches(r))==2
+assert not m.check_watches(r)
+assert not m.check_watches({a['id']:'在线'})
+assert len(m.check_watches(r))==1
+print('watch transitions passed')

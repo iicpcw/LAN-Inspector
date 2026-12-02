@@ -54,9 +54,17 @@ class Dashboard:
         if local_ports:ttk.Button(utility,text='本机端口与防火墙',command=local_ports).pack(side='left',padx=2)
         ttk.Button(utility,text='重新识别本机网段',command=self.detect).pack(side='left',padx=2)
         self.progress=ttk.Progressbar(utility);self.progress.pack(side='left',fill='x',expand=True,padx=10)
+        palette=ttk.Frame(outer);palette.pack(fill='x',pady=3)
+        ttk.Label(palette,text='添加节点').pack(side='left',padx=6)
+        for label in ('电脑','手机','服务器','交换机','路由器','防火墙'):
+            button=ttk.Button(palette,text=label,command=lambda category=label:self.edit(category=category))
+            icon=tk.Canvas(palette,width=30,height=26,highlightthickness=0)
+            draw_icon(icon,icon_kind(label),1,1,.30,'#28527a')
+            icon.pack(side='left');button.pack(side='left',padx=(0,5))
+            icon.bind('<Button-1>',lambda event,category=label:self.edit(category=category))
         panes=ttk.Panedwindow(outer,orient='horizontal');panes.pack(fill='both',expand=True,pady=8)
         canvas_frame=ttk.Frame(panes);panes.add(canvas_frame,weight=4)
-        self.canvas=tk.Canvas(canvas_frame,background='#edf2f8',highlightthickness=0)
+        self.canvas=tk.Canvas(canvas_frame,background='#f6f9fc',highlightthickness=0)
         vs=ttk.Scrollbar(canvas_frame,orient='vertical',command=self.canvas.yview);vs.pack(side='right',fill='y')
         hs=ttk.Scrollbar(canvas_frame,orient='horizontal',command=self.canvas.xview);hs.pack(side='bottom',fill='x')
         self.canvas.configure(yscrollcommand=vs.set,xscrollcommand=hs.set);self.canvas.pack(fill='both',expand=True)
@@ -172,6 +180,7 @@ class Dashboard:
         self.scan_button.configure(state='disabled');self.progress.configure(maximum=len(addresses),value=0)
         context=MacContext(self.adapters,self.adapters[self.adapter_combo.current()]['ip'] if 0<=self.adapter_combo.current()<len(self.adapters) else None)
         self.scan_error=False
+        self.watch_results={}
         self.processed=0;self.scan_targets=list(addresses);self.new_found=0
         for a in self.model.assets.values():
             if a['ip'] in addresses and a['observation']:a['observation']['stale']=True
@@ -280,6 +289,8 @@ class Dashboard:
         if self.selected in self.model.assets:
             a=self.model.assets[self.selected];d=self.model.displayed(a)
             self.details.insert('end','\n'.join(k+'：'+str(v) for k,v in [('名称',d['name']),('类别',d['category']),('服务标识厂商',a['observation'].get('device_vendor','未知')),('MAC 注册厂商',a['observation'].get('mac_vendor','未知')),('产品线索',a['observation'].get('model_hint','未知')),('软件平台线索',a['observation'].get('platform_hint','未知')),('OS',d['os_family']),('OS 置信度','手工指定' if a.get('os_override') else a['observation'].get('os_confidence','未知')),('IP',a['ip']),('MAC',d['mac']),('状态',d['status']),('网段',a['network']),('备注',a['note']),('最近在线',a['last_seen']),('最近检查',a['last_check'])]))
+            if a.get('watch_failure'):
+                self.details.insert('end','\n扫描告警：'+('上次完整扫描未响应' if a.get('watch_active') else '已启用'))
             if a.get('conflict_last_check'):
                 self.details.insert('end','\n\nIP 冲突检测：'+json.dumps(dict(alert=a.get('conflict_alert'),latest=a.get('conflict_last_check'),events=a.get('conflict_events'),mac_observations=a.get('mac_observations')),ensure_ascii=False,indent=2))
             if a.get('gateway_sources'):
@@ -288,14 +299,14 @@ class Dashboard:
         if self.selected not in self.model.assets:self.details.insert('end','点击设备图标查看详情。\n双击编辑，拖动调整布局。')
         if extra:self.details.insert('end','\n\n'+extra)
 
-    def edit(self,identity=None):
+    def edit(self,identity=None,category=''):
         if self.running or self.conflict_busy or self.mac_busy or self.pinging or self.detecting:
             messagebox.showinfo('正在扫描','请等待扫描完成，或停止后编辑设备。');return
         a=self.model.assets.get(identity) if identity else None
         if identity and not a:return
         dialog=tk.Toplevel(self.root);dialog.title('编辑设备' if a else '添加设备');dialog.transient(self.root);dialog.grab_set()
         fields={}
-        for i,(key,label,default) in enumerate([('ip','完整 IPv4 地址',''),('name','名称（留空使用 DNS/IP）',''),('category','类别（留空使用识别结果）',''),('os_override','OS（留空使用识别结果）',''),('mac','MAC（可留空）',''),('network','所属完整 CIDR 网段',self.target.get().split()[0] if self.target.get().split() else ''),('note','备注','')]):
+        for i,(key,label,default) in enumerate([('ip','完整 IPv4 地址',''),('name','名称（留空使用 DNS/IP）',''),('category','类别（留空使用识别结果）',category),('os_override','OS（留空使用识别结果）',''),('mac','MAC（可留空）',''),('network','所属完整 CIDR 网段',self.target.get().split()[0] if self.target.get().split() else ''),('note','备注','')]):
             ttk.Label(dialog,text=label).grid(row=i,column=0,padx=10,pady=7,sticky='w')
             fields[key]=tk.StringVar(value=a.get(key,default) if a else default)
             if key=='category':
@@ -307,6 +318,8 @@ class Dashboard:
         state=tk.StringVar(value=a.get('manual_state','自动') if a else '自动')
         ttk.Label(dialog,text='状态来源').grid(row=7,column=0,padx=10,sticky='w')
         ttk.Combobox(dialog,textvariable=state,values=['自动','离线（手工）','停用（手工）'],state='readonly').grid(row=7,column=1,pady=8)
+        watch=tk.BooleanVar(value=bool(a and a.get('watch_failure')))
+        ttk.Checkbutton(dialog,text='扫描未响应时告警',variable=watch).grid(row=8,column=1,sticky='w')
         def commit():
             try:
                 values={k:v.get().strip() for k,v in fields.items()};parsed=ipaddress.IPv4Address(values['ip'])
@@ -319,14 +332,17 @@ class Dashboard:
                 if duplicate and duplicate is not a:raise ValueError('该 IP 已存在')
                 values['ip']=str(parsed);values['network']=str(net)
                 if a:
-                    if values['ip']!=a['ip']:a['observation']={};a['last_check']=a['last_seen']=''
+                    if values['ip']!=a['ip']:a['watch_active']=False;a['observation']={};a['last_check']=a['last_seen']=''
                     if values['network']!=a['network']:a['x']=a['y']=None
                     a.update(values,manual_state=state.get());self.model.dirty=True
                     if str(net) not in self.model.networks:self.model.networks.append(str(net))
                 else:self.selected=self.model.add(**values,manual_state=state.get())['id']
+                edited=a or self.model.assets[self.selected]
+                edited['watch_failure']=watch.get()
+                if not watch.get():edited['watch_active']=False
                 self.draw();self.show_details();self.save(quiet=True);dialog.destroy()
             except ValueError as exc:messagebox.showerror('输入无效',str(exc),parent=dialog)
-        ttk.Button(dialog,text='保存设备',command=commit).grid(row=8,column=1,pady=12)
+        ttk.Button(dialog,text='保存设备',command=commit).grid(row=9,column=1,pady=12)
 
     def delete(self):
         if self.running or self.conflict_busy or self.mac_busy or self.pinging or self.detecting or self.selected not in self.model.assets:return
@@ -402,6 +418,8 @@ class Dashboard:
                     if value['ip'] in self.local_ips:
                         value=dict(value,status='在线',os_family='Windows（本机）',os_confidence='高',evidence='本机活动网卡；'+value.get('evidence',''))
                     asset=self.model.observe(value)
+                    if asset and asset.get('watch_failure'):
+                        self.watch_results[asset['id']]=value['status']
                     if asset:
                         obs=[a['observation'] for a in self.model.assets.values() if a['observation']]
                         for row in mark_shared_mac(obs,value.get('mac')):pass
@@ -423,9 +441,15 @@ class Dashboard:
                 elif kind=='mac_error':
                     self.mac_busy=False;self.root._mac_busy=False;self.status.set('MAC 获取失败：'+value)
                 elif kind=='done':
+                    alerts=[]
+                    if not self.stop.is_set() and not self.scan_error:
+                        alerts=self.model.check_watches(self.watch_results)
+
                     self.running=False;self.root._topology_busy=False;self.scan_button.configure(state='normal');self.draw();self.save(quiet=True);redraw=True
                     self.status.set(('已停止' if self.stop.is_set() else ('扫描部分失败' if self.scan_error else '扫描完成'))+'；资产 {} 台；已保留手工设备及未响应历史设备。'.format(len(self.model.assets)))
                     if self.refresh.get() and not self.stop.is_set() and not self.scan_error:self.timer=self.root.after(60000,lambda:self.scan() if self.refresh.get() else None)
+                    if alerts:
+                        messagebox.showwarning('关注设备未响应','本轮扫描未收到以下设备的有效响应：\n'+'\n'.join(alerts),parent=self.root)
                 elif kind=='latency':
                     identity,result=value;self.pinging=False
                     if identity in self.model.assets and self.model.assets[identity]['ip']==result['ip']:

@@ -99,6 +99,20 @@ class Inventory:
         name=asset.get('name') or obs.get('hostname') or ((role+' · '+asset['ip']) if gateway else asset['ip'])
         return dict(name=name, category=category, os_family=asset.get('os_override') or obs.get('os_family','未知'),mac=asset.get('mac') or obs.get('mac') or '未获取', status=self.label(asset))
 
+    def check_watches(self, results):
+        alerts=[]
+        for identity,status in results.items():
+            asset=self.assets.get(identity)
+            if not asset or not asset.get('watch_failure'):
+                continue
+            responding=status in ('在线','仅 ARP 响应','仅 ARP响应','仅设备自报 MAC','仅设备自报MAC')
+            failed=not responding
+            if failed and not asset.get('watch_active'):
+                alerts.append(self.displayed(asset)['name']+' ('+asset['ip']+')')
+            asset['watch_active']=failed
+            self.dirty=True
+        return alerts
+
     def save(self, path):
         path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
         payload=dict(schema=1,saved_at=now(),target_text=self.target_text,networks=self.networks,assets=list(self.assets.values()))
@@ -135,6 +149,8 @@ class Inventory:
                 asset[key]=records[-200:]
             for key in ('conflict_last_check','conflict_alert'):
                 if isinstance(raw.get(key),dict):asset[key]=raw[key]
+            asset['watch_failure']=raw.get('watch_failure') is True
+            asset['watch_active']=asset['watch_failure'] and raw.get('watch_active') is True
             asset['conflict_ack']=float(raw.get('conflict_ack',0))
             obs=raw.get('observation',{})
             if not isinstance(obs,dict):raise ValueError('无效观测字段')
