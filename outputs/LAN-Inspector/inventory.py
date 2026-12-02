@@ -109,6 +109,10 @@ class Inventory:
             failed=not responding
             if failed and not asset.get('watch_active'):
                 alerts.append(self.displayed(asset)['name']+' ('+asset['ip']+')')
+            if failed!=bool(asset.get('watch_active')):
+                history=asset.setdefault('watch_history',[])
+                history.append(dict(time=now(),event='未响应' if failed else '恢复响应',ip=asset['ip']))
+                asset['watch_history']=history[-500:]
             asset['watch_active']=failed
             self.dirty=True
         return alerts
@@ -149,6 +153,8 @@ class Inventory:
                 asset[key]=records[-200:]
             for key in ('conflict_last_check','conflict_alert'):
                 if isinstance(raw.get(key),dict):asset[key]=raw[key]
+            history=raw.get('watch_history',[])
+            asset['watch_history']=[r for r in history[-500:] if isinstance(r,dict) and all(isinstance(r.get(key),str) for key in ('time','event','ip'))] if isinstance(history,list) else []
             asset['watch_failure']=raw.get('watch_failure') is True
             asset['watch_active']=asset['watch_failure'] and raw.get('watch_active') is True
             asset['conflict_ack']=float(raw.get('conflict_ack',0))

@@ -291,6 +291,8 @@ class Dashboard:
             self.details.insert('end','\n'.join(k+'：'+str(v) for k,v in [('名称',d['name']),('类别',d['category']),('服务标识厂商',a['observation'].get('device_vendor','未知')),('MAC 注册厂商',a['observation'].get('mac_vendor','未知')),('产品线索',a['observation'].get('model_hint','未知')),('软件平台线索',a['observation'].get('platform_hint','未知')),('OS',d['os_family']),('OS 置信度','手工指定' if a.get('os_override') else a['observation'].get('os_confidence','未知')),('IP',a['ip']),('MAC',d['mac']),('状态',d['status']),('网段',a['network']),('备注',a['note']),('最近在线',a['last_seen']),('最近检查',a['last_check'])]))
             if a.get('watch_failure'):
                 self.details.insert('end','\n扫描告警：'+('上次完整扫描未响应' if a.get('watch_active') else '已启用'))
+            if a.get('watch_history'):
+                self.details.insert('end','\n\n告警历史（最近在前）\n'+'\n'.join(r['time']+'  '+r['ip']+'  '+r['event'] for r in reversed(a['watch_history'])))
             if a.get('conflict_last_check'):
                 self.details.insert('end','\n\nIP 冲突检测：'+json.dumps(dict(alert=a.get('conflict_alert'),latest=a.get('conflict_last_check'),events=a.get('conflict_events'),mac_observations=a.get('mac_observations')),ensure_ascii=False,indent=2))
             if a.get('gateway_sources'):
